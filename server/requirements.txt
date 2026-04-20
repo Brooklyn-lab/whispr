@@ -1,0 +1,5 @@
+mlx-whisper
+fastapi
+uvicorn[standard]
+numpy
+python-multipart

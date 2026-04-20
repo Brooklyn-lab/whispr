@@ -1,0 +1,82 @@
+#!/bin/bash
+
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+PIDFILE="$SCRIPT_DIR/.vibe.pid"
+
+case "${1:-start}" in
+
+  start)
+    if [[ -f "$PIDFILE" ]]; then
+      read -r SPID APID < "$PIDFILE"
+      if kill -0 "$SPID" 2>/dev/null || kill -0 "$APID" 2>/dev/null; then
+        echo "vibe is already running (server=$SPID app=$APID)"
+        exit 0
+      fi
+    fi
+
+    echo "→ Starting Whisper server…"
+    cd "$SCRIPT_DIR/server"
+    python3 server.py >> "$SCRIPT_DIR/.vibe-server.log" 2>&1 &
+    SERVER_PID=$!
+
+    echo "  Waiting for model to load…"
+    until curl -sf http://127.0.0.1:8765/health > /dev/null 2>&1; do
+      sleep 1
+    done
+    echo "  ✓ Server ready"
+
+    BINARY="$SCRIPT_DIR/VoiceInput/.build/arm64-apple-macosx/release/VoiceInput"
+    if [[ ! -f "$BINARY" ]]; then
+      echo "→ Building VoiceInput…"
+      (cd "$SCRIPT_DIR/VoiceInput" && swift build -c release 2>&1 | tail -3)
+    fi
+
+    "$BINARY" >> "$SCRIPT_DIR/.vibe-app.log" 2>&1 &
+    APP_PID=$!
+
+    echo "$SERVER_PID $APP_PID" > "$PIDFILE"
+    echo "✓ vibe running in background (server=$SERVER_PID app=$APP_PID)"
+    echo "  Hold Fn to record, release to transcribe."
+    echo "  Logs: .vibe-server.log / .vibe-app.log"
+    echo "  Stop: vibe stop"
+    ;;
+
+  stop)
+    if [[ ! -f "$PIDFILE" ]]; then
+      echo "vibe is not running"
+      exit 0
+    fi
+    read -r SPID APID < "$PIDFILE"
+    kill "$SPID" "$APID" 2>/dev/null
+    # wait up to 3s for clean exit, then force
+    for _ in 1 2 3; do
+      sleep 1
+      kill -0 "$SPID" 2>/dev/null || break
+    done
+    kill -9 "$SPID" "$APID" 2>/dev/null
+    # kill any child processes that inherited the server PID
+    lsof -ti :8765 | xargs kill -9 2>/dev/null
+    rm -f "$PIDFILE"
+    echo "✓ vibe stopped"
+    ;;
+
+  status)
+    if [[ ! -f "$PIDFILE" ]]; then
+      echo "vibe is not running"
+      exit 1
+    fi
+    read -r SPID APID < "$PIDFILE"
+    if kill -0 "$SPID" 2>/dev/null && kill -0 "$APID" 2>/dev/null; then
+      echo "✓ vibe is running (server=$SPID app=$APID)"
+    else
+      echo "vibe is not running (stale pidfile)"
+      rm -f "$PIDFILE"
+      exit 1
+    fi
+    ;;
+
+  *)
+    echo "Usage: vibe [start|stop|status]"
+    exit 1
+    ;;
+esac
