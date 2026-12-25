@@ -19,6 +19,8 @@ from fastapi import FastAPI, File, UploadFile
 from fastapi.responses import JSONResponse
 from mlx_whisper.tokenizer import LANGUAGES
 
+import replacements
+
 MODEL_REPO = "mlx-community/whisper-large-v3-mlx"
 SAMPLE_RATE = 16000
 LANG_FILE = Path(__file__).resolve().parent.parent / ".vibe.lang"
@@ -92,6 +94,10 @@ async def transcribe(audio: UploadFile = File(...)):
     text = (result.get("text") or "").strip()
     # Never log the text itself: dictation can be private.
     log.info(f"transcribed chars={len(text)} audio={len(arr) / SAMPLE_RATE:.1f}s took={time.monotonic() - started:.2f}s")
+    try:
+        text = replacements.apply(text, replacements.load())
+    except Exception as e:
+        log.error(f"replacements skipped: {type(e).__name__}")
     return {"text": text}
 
 

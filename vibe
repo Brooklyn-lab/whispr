@@ -104,8 +104,13 @@ case "${1:-start}" in
     echo "Language: $(cat "$LANGFILE" 2>/dev/null || echo auto)"
     ;;
 
+  fix)
+    shift
+    python3 "$SCRIPT_DIR/server/replacements.py" "$@"
+    ;;
+
   *)
-    echo "Usage: vibe [start|stop|status|lang [code|auto]]"
+    echo "Usage: vibe [start|stop|status|lang [code|auto]|fix [\"heard\" \"correct\"]]"
     exit 1
     ;;
 esac

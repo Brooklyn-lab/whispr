@@ -67,6 +67,14 @@ vibe status   # check if running
 vibe lang uk  # always transcribe as Ukrainian (any Whisper code; "auto" to detect)
 ```
 
+If Whisper keeps getting a word wrong, add a replacement. It applies from the next phrase, to that exact form of the word:
+
+```bash
+vibe fix "конік" "коміт"   # add or change
+vibe fix                   # list
+vibe fix -d "конік"        # delete
+```
+
 Once running, hold **Fn** anywhere to record — the mic icon appears in the menu bar. Release to transcribe and paste.
 
 ## How it works
