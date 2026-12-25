@@ -83,3 +83,5 @@ tail -f .vibe-server.log   # Whisper server
 tail -f .vibe-app.log      # Swift app
 ```
 
+The logs never contain the transcribed text. Versions before this change wrote the first 80 characters of each phrase to `.vibe-server.log`; clear it with `: > .vibe-server.log`.
+

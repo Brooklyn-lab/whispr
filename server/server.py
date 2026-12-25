@@ -9,6 +9,7 @@ import io
 import logging
 import struct
 import sys
+import time
 import wave
 from pathlib import Path
 
@@ -81,6 +82,7 @@ async def transcribe(audio: UploadFile = File(...)):
     if len(arr) < SAMPLE_RATE * 0.2:
         return JSONResponse({"text": ""})
 
+    started = time.monotonic()
     result = mlx_whisper.transcribe(
         arr,
         path_or_hf_repo=MODEL_REPO,
@@ -88,7 +90,8 @@ async def transcribe(audio: UploadFile = File(...)):
         verbose=False,
     )
     text = (result.get("text") or "").strip()
-    log.info(f"→ {text[:80]}")
+    # Never log the text itself: dictation can be private.
+    log.info(f"transcribed chars={len(text)} audio={len(arr) / SAMPLE_RATE:.1f}s took={time.monotonic() - started:.2f}s")
     return {"text": text}
 
 
