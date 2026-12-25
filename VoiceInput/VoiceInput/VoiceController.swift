@@ -16,6 +16,18 @@ final class VoiceController {
     // MARK: – Lifecycle
 
     func start() {
+        // Each request registers the app in the matching Privacy & Security list.
+        let listen = CGPreflightListenEventAccess() || CGRequestListenEventAccess()
+        let post = CGPreflightPostEventAccess() || CGRequestPostEventAccess()
+        vlog("start bundle=\(Bundle.main.bundleIdentifier ?? "none") listen=\(listen) post=\(post) mic=\(AVCaptureDevice.authorizationStatus(for: .audio).rawValue)")
+        AVCaptureDevice.requestAccess(for: .audio) { vlog("mic granted=\($0)") }
+
+        // tapCreate can return a tap that never receives events, so check access explicitly.
+        guard listen else {
+            vlog("no Input Monitoring access: grant it, then restart vibe")
+            showPermissionAlert()
+            return
+        }
         installEventTap()
     }
 
@@ -28,17 +40,14 @@ final class VoiceController {
     // MARK: – CGEventTap
 
     private func installEventTap() {
-        // We need to listen to keyDown + keyUp for the Fn key (NX_SECONDARYFNMASK).
-        // CGEventTap at .cgSessionEventTap catches events before they reach apps.
-        let mask: CGEventMask =
-            (1 << CGEventType.keyDown.rawValue) |
-            (1 << CGEventType.keyUp.rawValue) |
-            (1 << CGEventType.flagsChanged.rawValue)
+        // Fn only produces flagsChanged. Events are never modified, so listen-only is
+        // enough: it needs Input Monitoring, not Accessibility.
+        let mask: CGEventMask = 1 << CGEventType.flagsChanged.rawValue
 
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
-            options: .defaultTap,
+            options: .listenOnly,
             eventsOfInterest: mask,
             callback: { proxy, type, event, refcon -> Unmanaged<CGEvent>? in
                 let me = Unmanaged<VoiceController>.fromOpaque(refcon!).takeUnretainedValue()
@@ -46,7 +55,8 @@ final class VoiceController {
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
-            showAccessibilityAlert()
+            vlog("tapCreate failed")
+            showPermissionAlert()
             return
         }
 
@@ -54,13 +64,17 @@ final class VoiceController {
         let src = CFMachPortCreateRunLoopSource(nil, tap, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
+        vlog("event tap installed")
     }
 
     private func handleEvent(proxy: CGEventTapProxy,
                              type: CGEventType,
                              event: CGEvent) -> Unmanaged<CGEvent>? {
 
-        if type == .flagsChanged {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            vlog("tap disabled (\(type.rawValue)), re-enabling")
+            if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
+        } else if type == .flagsChanged {
             let flags = event.flags
             // NX_SECONDARYFNMASK = 0x800000 — the Fn modifier bit
             let fnDown = flags.contains(.maskSecondaryFn)
@@ -72,11 +86,9 @@ final class VoiceController {
                 isFnDown = false
                 DispatchQueue.main.async { self.didReleaseFn() }
             }
-            // Don't swallow the event so Fn+keys still work normally
-            return Unmanaged.passRetained(event)
         }
 
-        return Unmanaged.passRetained(event)
+        return Unmanaged.passUnretained(event)
     }
 
     // MARK: – Recording
@@ -134,6 +146,10 @@ final class VoiceController {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
 
+        // Only a hint: macOS 27.3 reports false when access is limited to chosen apps,
+        // even though events still reach them. If blocked, the text stays on the clipboard.
+        vlog("paste chars=\(text.count) post=\(CGPreflightPostEventAccess())")
+
         let src = CGEventSource(stateID: .hidSystemState)
         // Cmd+V
         let vKey: CGKeyCode = 9
@@ -152,14 +168,14 @@ final class VoiceController {
         statusButton?.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
     }
 
-    private func showAccessibilityAlert() {
+    private func showPermissionAlert() {
         let alert = NSAlert()
-        alert.messageText = "Accessibility Access Required"
-        alert.informativeText = "VoiceInput needs Accessibility permission to intercept the Fn key.\n\nSystem Settings → Privacy & Security → Accessibility"
+        alert.messageText = "Input Monitoring Access Required"
+        alert.informativeText = "VoiceInput needs Input Monitoring to detect the Fn key.\n\nSystem Settings → Privacy & Security → Input Monitoring\n\nRestart vibe after granting it."
         alert.addButton(withTitle: "Open Settings")
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn {
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
         }
     }
 }
