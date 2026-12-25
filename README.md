@@ -64,6 +64,7 @@ By default the app is ad-hoc signed, so macOS drops these permissions after ever
 vibe          # start in background
 vibe stop     # stop
 vibe status   # check if running
+vibe autostart on   # start at login ("off" to disable)
 vibe lang uk  # always transcribe as Ukrainian (any Whisper code; "auto" to detect)
 ```
 

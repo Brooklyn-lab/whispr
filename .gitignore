@@ -18,6 +18,7 @@ venv/
 .vibe.fixes.json
 .vibe-server.log
 .vibe-app.log
+.vibe-autostart.log
 
 # macOS
 .DS_Store

@@ -4,6 +4,14 @@ SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 PIDFILE="$SCRIPT_DIR/.vibe.pid"
 APP="$SCRIPT_DIR/VoiceInput/.build/VoiceInput.app"
 
+AGENT_LABEL="dev.magic.whispr"
+AGENT="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
+
+# After a reboot the PIDs in the pidfile may belong to unrelated processes.
+is_running() {  # pid, text its command line must contain
+  [[ -n "$1" ]] && ps -p "$1" -o command= 2>/dev/null | grep -qF "$2"
+}
+
 # macOS may relaunch the app itself after a permission change, with a PID we never
 # recorded and no log redirection, so find it by path instead of trusting the pidfile.
 stop_app() {
@@ -21,7 +29,7 @@ case "${1:-start}" in
   start)
     if [[ -f "$PIDFILE" ]]; then
       read -r SPID APID < "$PIDFILE"
-      if kill -0 "$SPID" 2>/dev/null || kill -0 "$APID" 2>/dev/null; then
+      if is_running "$SPID" server.py || is_running "$APID" VoiceInput; then
         echo "vibe is already running (server=$SPID app=$APID)"
         exit 0
       fi
@@ -67,13 +75,15 @@ case "${1:-start}" in
       exit 0
     fi
     read -r SPID APID < "$PIDFILE"
-    kill "$SPID" "$APID" 2>/dev/null
-    # wait up to 3s for clean exit, then force
-    for _ in 1 2 3; do
-      sleep 1
-      kill -0 "$SPID" 2>/dev/null || break
-    done
-    kill -9 "$SPID" "$APID" 2>/dev/null
+    if is_running "$SPID" server.py; then
+      kill "$SPID" 2>/dev/null
+      # wait up to 3s for clean exit, then force
+      for _ in 1 2 3; do
+        sleep 1
+        is_running "$SPID" server.py || break
+      done
+      is_running "$SPID" server.py && kill -9 "$SPID" 2>/dev/null
+    fi
     # kill any child processes that inherited the server PID
     lsof -ti :8765 | xargs kill -9 2>/dev/null
     rm -f "$PIDFILE"
@@ -86,7 +96,7 @@ case "${1:-start}" in
       exit 1
     fi
     read -r SPID APID < "$PIDFILE"
-    if kill -0 "$SPID" 2>/dev/null && kill -0 "$APID" 2>/dev/null; then
+    if is_running "$SPID" server.py && is_running "$APID" VoiceInput; then
       echo "✓ vibe is running (server=$SPID app=$APID)"
     else
       echo "vibe is not running (stale pidfile)"
@@ -109,8 +119,35 @@ case "${1:-start}" in
     python3 "$SCRIPT_DIR/server/replacements.py" "$@"
     ;;
 
+  autostart)
+    case "$2" in
+      on)
+        mkdir -p "$(dirname "$AGENT")"
+        # AbandonProcessGroup keeps the server alive after `vibe start` itself exits.
+        python3 - "$AGENT" "$AGENT_LABEL" "$SCRIPT_DIR" "$(dirname "$(command -v python3)")" <<'PY' || exit 1
+import plistlib, sys
+path, label, root, python_dir = sys.argv[1:]
+with open(path, "wb") as f:
+    plistlib.dump({
+        "Label": label,
+        "ProgramArguments": [f"{root}/vibe", "start"],
+        "RunAtLoad": True,
+        "AbandonProcessGroup": True,
+        "EnvironmentVariables": {"PATH": f"{python_dir}:/usr/bin:/bin:/usr/sbin:/sbin"},
+        "StandardOutPath": f"{root}/.vibe-autostart.log",
+        "StandardErrorPath": f"{root}/.vibe-autostart.log",
+    }, f)
+PY
+        ;;
+      off) rm -f "$AGENT" ;;
+      "") ;;
+      *) echo "Usage: vibe autostart [on|off]"; exit 1 ;;
+    esac
+    [[ -f "$AGENT" ]] && echo "Autostart: on (from the next login)" || echo "Autostart: off"
+    ;;
+
   *)
-    echo "Usage: vibe [start|stop|status|lang [code|auto]|fix [\"heard\" \"correct\"]]"
+    echo "Usage: vibe [start|stop|status|autostart [on|off]|lang [code|auto]|fix [\"heard\" \"correct\"]]"
     exit 1
     ;;
 esac
