@@ -62,6 +62,7 @@ The app is ad-hoc signed by default, so macOS drops these permissions after ever
 vibe          # start in background
 vibe stop     # stop
 vibe status   # check if running
+vibe lang uk  # always transcribe as Ukrainian (any Whisper code; "auto" to detect)
 ```
 
 Once running, hold **Fn** anywhere to record — the mic icon appears in the menu bar. Release to transcribe and paste.

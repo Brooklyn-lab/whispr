@@ -95,8 +95,17 @@ case "${1:-start}" in
     fi
     ;;
 
+  lang)
+    LANGFILE="$SCRIPT_DIR/.vibe.lang"
+    if [[ -n "$2" ]]; then
+      [[ "$2" =~ ^([a-z]{2,3}|auto)$ ]] || { echo "Usage: vibe lang [uk|en|…|auto]"; exit 1; }
+      echo "$2" > "$LANGFILE"
+    fi
+    echo "Language: $(cat "$LANGFILE" 2>/dev/null || echo auto)"
+    ;;
+
   *)
-    echo "Usage: vibe [start|stop|status]"
+    echo "Usage: vibe [start|stop|status|lang [code|auto]]"
     exit 1
     ;;
 esac

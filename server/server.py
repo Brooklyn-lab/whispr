@@ -10,14 +10,17 @@ import logging
 import struct
 import sys
 import wave
+from pathlib import Path
 
 import mlx_whisper
 import numpy as np
 from fastapi import FastAPI, File, UploadFile
 from fastapi.responses import JSONResponse
+from mlx_whisper.tokenizer import LANGUAGES
 
 MODEL_REPO = "mlx-community/whisper-large-v3-turbo"
 SAMPLE_RATE = 16000
+LANG_FILE = Path(__file__).resolve().parent.parent / ".vibe.lang"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger(__name__)
@@ -29,6 +32,15 @@ log.info(f"Loading model {MODEL_REPO} …")
 _dummy = np.zeros(SAMPLE_RATE, dtype=np.float32)
 mlx_whisper.transcribe(_dummy, path_or_hf_repo=MODEL_REPO, verbose=False)
 log.info("Model ready.")
+
+
+def _language():
+    """Language set by `vibe lang`, read per request; None means auto-detect."""
+    try:
+        code = LANG_FILE.read_text().strip()
+    except FileNotFoundError:
+        return None
+    return code if code in LANGUAGES else None
 
 
 def _to_float32(data: bytes, content_type: str) -> np.ndarray:
@@ -72,7 +84,7 @@ async def transcribe(audio: UploadFile = File(...)):
     result = mlx_whisper.transcribe(
         arr,
         path_or_hf_repo=MODEL_REPO,
-        language=None,
+        language=_language(),
         verbose=False,
     )
     text = (result.get("text") or "").strip()

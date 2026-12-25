@@ -14,6 +14,7 @@ venv/
 
 # vibe runtime files
 .vibe.pid
+.vibe.lang
 .vibe-server.log
 .vibe-app.log
 
