@@ -4,6 +4,8 @@ Push-to-talk voice transcription for macOS. Hold **Fn** to record, release to pa
 
 Powered by [mlx-whisper](https://github.com/ml-explore/mlx-examples/tree/main/whisper) — runs fully local on Apple Silicon.
 
+The first start downloads the `whisper-large-v3` model (about 3 GB). For faster but less accurate transcription, set `MODEL_REPO` in `server/server.py` to `mlx-community/whisper-large-v3-turbo`.
+
 ## Requirements
 
 - macOS 13+

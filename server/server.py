@@ -18,7 +18,7 @@ from fastapi import FastAPI, File, UploadFile
 from fastapi.responses import JSONResponse
 from mlx_whisper.tokenizer import LANGUAGES
 
-MODEL_REPO = "mlx-community/whisper-large-v3-turbo"
+MODEL_REPO = "mlx-community/whisper-large-v3-mlx"
 SAMPLE_RATE = 16000
 LANG_FILE = Path(__file__).resolve().parent.parent / ".vibe.lang"
 
