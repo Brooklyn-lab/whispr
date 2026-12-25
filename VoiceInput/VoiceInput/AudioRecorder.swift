@@ -1,6 +1,12 @@
 import AVFoundation
 import Foundation
 
+enum RecorderError: Error {
+    case microphoneNotAuthorized(Int)
+    case invalidInputFormat(String)
+    case noConverter
+}
+
 final class AudioRecorder: NSObject {
 
     private var engine = AVAudioEngine()
@@ -14,14 +20,21 @@ final class AudioRecorder: NSObject {
         interleaved: false
     )!
 
-    func start() {
+    func start() throws {
+        let auth = AVCaptureDevice.authorizationStatus(for: .audio)
+        guard auth == .authorized else { throw RecorderError.microphoneNotAuthorized(auth.rawValue) }
+
         let input = engine.inputNode
         let inputFmt = input.outputFormat(forBus: 0)
+        // installTap raises an uncatchable NSException on a 0 Hz format.
+        guard inputFmt.sampleRate > 0, inputFmt.channelCount > 0 else {
+            throw RecorderError.invalidInputFormat("\(inputFmt)")
+        }
+        let outFmt = Self.targetFormat
+        guard let converter = AVAudioConverter(from: inputFmt, to: outFmt) else { throw RecorderError.noConverter }
 
-        tempURL = FileManager.default.temporaryDirectory
+        let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".wav")
-
-        guard let url = tempURL else { return }
 
         let fileSettings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
@@ -32,11 +45,8 @@ final class AudioRecorder: NSObject {
             AVLinearPCMIsBigEndianKey: false,
             AVLinearPCMIsNonInterleaved: false,
         ]
-        guard let audioFile = try? AVAudioFile(forWriting: url, settings: fileSettings) else { return }
-        file = audioFile
-
-        let outFmt = Self.targetFormat
-        guard let converter = AVAudioConverter(from: inputFmt, to: outFmt) else { return }
+        file = try AVAudioFile(forWriting: url, settings: fileSettings)
+        tempURL = url
 
         input.installTap(onBus: 0, bufferSize: 4096, format: inputFmt) { [weak self] buffer, _ in
             guard let self else { return }
@@ -56,11 +66,21 @@ final class AudioRecorder: NSObject {
                 return buffer
             }
             if convError == nil {
-                try? self.file?.write(from: out)
+                do { try self.file?.write(from: out) } catch { vlog("wav write failed: \(error)") }
+            } else {
+                vlog("convert failed: \(convError!)")
             }
         }
 
-        try? engine.start()
+        do {
+            try engine.start()
+        } catch {
+            input.removeTap(onBus: 0)
+            file = nil
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
+        vlog("engine started rate=\(inputFmt.sampleRate) ch=\(inputFmt.channelCount)")
     }
 
     func stop(completion: @escaping (URL?) -> Void) {

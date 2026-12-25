@@ -94,12 +94,19 @@ final class VoiceController {
     // MARK: – Recording
 
     private func didPressFn() {
-        setIcon(recording: true)
-        recorder = AudioRecorder()
-        recorder?.start()
+        vlog("fnDown")
+        let rec = AudioRecorder()
+        do {
+            try rec.start()
+            recorder = rec
+            setIcon(recording: true)
+        } catch {
+            vlog("record failed: \(error)")
+        }
     }
 
     private func didReleaseFn() {
+        vlog("fnUp")
         setIcon(recording: false)
         guard let rec = recorder else { return }
         recorder = nil
@@ -112,7 +119,12 @@ final class VoiceController {
     // MARK: – Transcription
 
     private func transcribe(url: URL) {
-        guard let data = try? Data(contentsOf: url) else { return }
+        defer { try? FileManager.default.removeItem(at: url) }
+        guard let data = try? Data(contentsOf: url) else {
+            vlog("cannot read \(url.path)")
+            return
+        }
+        vlog("wav bytes=\(data.count)")
 
         var request = URLRequest(url: URL(string: "http://127.0.0.1:8765/transcribe")!)
         request.httpMethod = "POST"
@@ -127,17 +139,20 @@ final class VoiceController {
         body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
         request.httpBody = body
 
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            vlog("http status=\(status) error=\(error?.localizedDescription ?? "none")")
             guard let data, error == nil,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let text = json["text"] as? String,
-                  !text.isEmpty else { return }
+                  !text.isEmpty else {
+                vlog("no text in response")
+                return
+            }
             DispatchQueue.main.async {
                 self?.pasteText(text)
             }
         }.resume()
-
-        try? FileManager.default.removeItem(at: url)
     }
 
     // MARK: – Paste
