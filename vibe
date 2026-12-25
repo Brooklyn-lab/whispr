@@ -2,6 +2,19 @@
 
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 PIDFILE="$SCRIPT_DIR/.vibe.pid"
+APP="$SCRIPT_DIR/VoiceInput/.build/VoiceInput.app"
+
+# macOS may relaunch the app itself after a permission change, with a PID we never
+# recorded and no log redirection, so find it by path instead of trusting the pidfile.
+stop_app() {
+  local bin="$APP/Contents/MacOS/VoiceInput"
+  pkill -f "$bin" || return 0
+  for _ in 1 2 3 4 5 6; do
+    pgrep -f "$bin" > /dev/null || return 0
+    sleep 0.5
+  done
+  pkill -9 -f "$bin"
+}
 
 case "${1:-start}" in
 
@@ -21,18 +34,24 @@ case "${1:-start}" in
 
     echo "  Waiting for model to load…"
     until curl -sf http://127.0.0.1:8765/health > /dev/null 2>&1; do
+      kill -0 "$SERVER_PID" 2>/dev/null || { echo "✗ Server exited, see .vibe-server.log"; exit 1; }
       sleep 1
     done
     echo "  ✓ Server ready"
 
-    BINARY="$SCRIPT_DIR/VoiceInput/.build/arm64-apple-macosx/release/VoiceInput"
-    if [[ ! -f "$BINARY" ]]; then
-      echo "→ Building VoiceInput…"
-      (cd "$SCRIPT_DIR/VoiceInput" && swift build -c release 2>&1 | tail -3)
-    fi
+    "$SCRIPT_DIR/build-app.sh" || { kill "$SERVER_PID"; exit 1; }
 
-    "$BINARY" >> "$SCRIPT_DIR/.vibe-app.log" 2>&1 &
-    APP_PID=$!
+    # Launch through LaunchServices: a directly executed binary inherits Terminal's
+    # TCC identity, and its microphone/input permissions with it.
+    LOG="$SCRIPT_DIR/.vibe-app.log"
+    touch "$LOG"
+    stop_app
+    open -g --stdout "$LOG" --stderr "$LOG" "$APP" || { kill "$SERVER_PID"; exit 1; }
+    for _ in 1 2 3 4 5; do
+      APP_PID=$(pgrep -nf "$APP/Contents/MacOS/VoiceInput") && break
+      sleep 1
+    done
+    [[ -n "$APP_PID" ]] || { echo "✗ VoiceInput did not start"; kill "$SERVER_PID"; exit 1; }
 
     echo "$SERVER_PID $APP_PID" > "$PIDFILE"
     echo "✓ vibe running in background (server=$SERVER_PID app=$APP_PID)"
@@ -42,6 +61,7 @@ case "${1:-start}" in
     ;;
 
   stop)
+    stop_app
     if [[ ! -f "$PIDFILE" ]]; then
       echo "vibe is not running"
       exit 0

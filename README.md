@@ -29,7 +29,7 @@ pip3 install -r server/requirements.txt
 **3. Build the Swift app**
 
 ```bash
-cd VoiceInput && swift build -c release && cd ..
+./build-app.sh
 ```
 
 **4. Install the `vibe` command globally**
@@ -46,8 +46,15 @@ export PATH="$HOME/.local/bin:$PATH"
 
 **5. Grant permissions**
 
-- **Accessibility:** System Settings → Privacy & Security → Accessibility → enable Terminal
-- **Microphone:** will be requested automatically on first run
+Run `vibe` once, then enable **VoiceInput** (not Terminal) in System Settings → Privacy & Security:
+
+- **Input Monitoring:** to detect the Fn key
+- **System & App Protection Override** (macOS 27.3+; **Accessibility** on earlier versions): to paste with Cmd+V. Click **+** and add `VoiceInput/.build/VoiceInput.app`. Choose specific apps to dictate into, or allow the override for all apps.
+- **Microphone:** requested automatically on first run
+
+Then restart with `vibe stop && vibe`.
+
+The app is ad-hoc signed by default, so macOS drops these permissions after every rebuild. To keep them, set `VIBE_SIGN_ID` to the name of a code-signing certificate from your keychain.
 
 ## Usage
 
