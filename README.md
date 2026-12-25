@@ -56,7 +56,7 @@ Run `vibe` once, then enable **VoiceInput** (not Terminal) in System Settings â†
 
 Then restart with `vibe stop && vibe`.
 
-The app is ad-hoc signed by default, so macOS drops these permissions after every rebuild. To keep them, set `VIBE_SIGN_ID` to the name of a code-signing certificate from your keychain.
+By default the app is ad-hoc signed, so macOS drops these permissions after every rebuild. To keep them, run `./create-signing-cert.sh` once before granting permissions: it creates a self-signed certificate that `build-app.sh` then uses. If macOS asks whether `codesign` may use the key, choose **Always Allow**. To use your own certificate, set `VIBE_SIGN_ID` to its name.
 
 ## Usage
 
