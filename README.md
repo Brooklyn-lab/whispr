@@ -18,7 +18,7 @@ The first start downloads the `whisper-large-v3` model (about 3 GB). For faster 
 **1. Clone the repo**
 
 ```bash
-git clone git@github.com:pogorelov/whispr.git
+git clone git@github.com:Brooklyn-lab/whispr.git
 cd whispr
 ```
 
