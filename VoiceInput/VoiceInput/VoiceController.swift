@@ -10,6 +10,7 @@ final class VoiceController {
     private var isFnDown = false
     private var pressedAt: TimeInterval = 0
     private var finishing: (recorder: AudioRecorder, work: DispatchWorkItem)?
+    private let clipboard = TemporaryClipboard()
 
     /// Audio arrives in ~0.1 s buffers, so stopping at once cuts off the last word.
     private static let tailDuration: TimeInterval = 0.2
@@ -185,8 +186,7 @@ final class VoiceController {
     // MARK: – Paste
 
     private func pasteText(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        clipboard.put(text)
 
         // Only a hint: macOS 27.3 reports false when access is limited to chosen apps,
         // even though events still reach them. If blocked, the text stays on the clipboard.
