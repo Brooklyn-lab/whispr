@@ -83,6 +83,7 @@ Once running, hold **Fn** anywhere to record — the mic icon appears in the men
 - The Swift app (`VoiceInput`) listens for the Fn key via CGEventTap
 - On release, the WAV recording is sent to `http://127.0.0.1:8765/transcribe`
 - The transcribed text is pasted via Cmd+V at the current cursor position
+- Presses shorter than 0.3 s are ignored
 
 ## Logs
 

@@ -8,6 +8,13 @@ final class VoiceController {
     private var eventTap: CFMachPort?
     private var recorder: AudioRecorder?
     private var isFnDown = false
+    private var pressedAt: TimeInterval = 0
+    private var finishing: (recorder: AudioRecorder, work: DispatchWorkItem)?
+
+    /// Audio arrives in ~0.1 s buffers, so stopping at once cuts off the last word.
+    private static let tailDuration: TimeInterval = 0.2
+    /// Shorter presses are accidental, and Whisper tends to invent text for silence.
+    private static let minimumPress: TimeInterval = 0.3
 
     init(statusButton: NSStatusBarButton?) {
         self.statusButton = statusButton
@@ -95,6 +102,11 @@ final class VoiceController {
 
     private func didPressFn() {
         vlog("fnDown")
+        if let (recorder, work) = finishing {
+            work.cancel()
+            finish(recorder)
+        }
+        pressedAt = ProcessInfo.processInfo.systemUptime
         let rec = AudioRecorder()
         do {
             try rec.start()
@@ -110,6 +122,21 @@ final class VoiceController {
         setIcon(recording: false)
         guard let rec = recorder else { return }
         recorder = nil
+
+        guard ProcessInfo.processInfo.systemUptime - pressedAt >= Self.minimumPress else {
+            vlog("press too short, ignored")
+            rec.stop { url in
+                if let url { try? FileManager.default.removeItem(at: url) }
+            }
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in self?.finish(rec) }
+        finishing = (rec, work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.tailDuration, execute: work)
+    }
+
+    private func finish(_ rec: AudioRecorder) {
+        finishing = nil
         rec.stop { [weak self] url in
             guard let url else { return }
             self?.transcribe(url: url)
